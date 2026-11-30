@@ -39,9 +39,9 @@ jobs:
           version: ${{ matrix.version }}
           arch: ${{ matrix.arch }}
       - uses: julia-actions/cache@v2
-      # L2OCore and BatchNLPKernels are not registered yet and Julia 1.10 ignores
-      # [sources]; the script builds the test environment from test/Project.toml
-      # and adds them by URL (and this package by path).
+      # BatchNLPKernels is not registered yet and Julia 1.10 ignores [sources];
+      # the script builds the test environment from test/Project.toml and adds
+      # it by URL (and this package by path).
       - name: Set up the test environment
         run: julia --color=yes .github/ci/setup_test_env.jl test_env
       - name: Run tests
