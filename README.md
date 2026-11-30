@@ -20,14 +20,12 @@
 
 ## Installation
 
-L2OALM and its dependency `L2OCore` are not registered yet. `L2OCore` is the
-`lib/L2OCore` subpackage of LearningToOptimize.jl; the registered
-LearningToOptimize 1.0.0 predates it. Install `L2OCore` first, then L2OALM,
-on any Julia version from 1.10:
+L2OALM is not registered yet; its dependency `L2OCore` (the `lib/L2OCore`
+subpackage of LearningToOptimize.jl) is. Install L2OALM from GitHub on any
+Julia version from 1.10:
 
 ```julia
 using Pkg
-Pkg.add(url = "https://github.com/LearningToOptimize/LearningToOptimize.jl", subdir = "lib/L2OCore")
 Pkg.add(url = "https://github.com/LearningToOptimize/L2OALM.jl")
 ```
 
