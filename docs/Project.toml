@@ -13,11 +13,15 @@ Optimisers = "3bd65402-5787-11e9-1adc-39752487f4e2"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Zygote = "e88e6eb3-aa80-5325-afca-941959d7151f"
 
-[sources]
-BatchNLPKernels = {url = "https://github.com/LearningToOptimize/BatchNLPKernels.jl", rev = "main"}
-L2OALM = {path = ".."}
+[sources.BatchNLPKernels]
+rev = "main"
+url = "https://github.com/LearningToOptimize/BatchNLPKernels.jl"
+
+[sources.L2OALM]
+path = ".."
 
 [compat]
 Documenter = "1"
 ExaModels = "0.9"
+JuMP = "1"
 Literate = "2"
