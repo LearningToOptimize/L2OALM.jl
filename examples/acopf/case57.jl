@@ -38,6 +38,7 @@ function run_case57(config, backend, dev; output_dir, resume::Bool = false)
         τ = config.tau,
         max_dual = config.max_dual,
         equality_scale = config.equality_scale,
+        dual_norm_eps = 1.0f-8,
         bounds = FixRefBus(form, refs),
         augmentation = config.analytical ? PHRAugmentation() : PDLAugmentation(),
     )
@@ -57,6 +58,13 @@ function run_case57(config, backend, dev; output_dir, resume::Bool = false)
         ρ = method.ρ_init,
     )
     mkpath(output_dir)
+    project = Base.active_project()
+    if project !== nothing
+        cp(project, joinpath(output_dir, "Project.toml"); force = true)
+        manifest = joinpath(dirname(project), "Manifest.toml")
+        isfile(manifest) &&
+            cp(manifest, joinpath(output_dir, "Manifest.toml"); force = true)
+    end
     checkpoint = joinpath(output_dir, "checkpoint.bin")
     if resume
         trainer, rng = load_case57_checkpoint(checkpoint, config, dev)

@@ -49,7 +49,7 @@ For PACE, load Julia 1.10 or newer, set `PACE_ACCOUNT` to an allocation
 available to you, and submit from the repository root:
 
 ```sh
-sbatch --account="${PACE_ACCOUNT:?Set PACE_ACCOUNT}" examples/acopf/case57.sbatch
+sbatch --qos=embers --account="${PACE_ACCOUNT:?Set PACE_ACCOUNT}" examples/acopf/case57.sbatch
 ```
 
 The job explicitly selects the **embers** QOS, requests one GPU, and performs
@@ -58,9 +58,9 @@ rejects a QOS other than embers. The account comes from the environment; no
 allocation identifier is stored in the files. Embers is
 [free backfill](https://pace.gatech.edu/compute-and-storage-accounts-phoenix/)
 and may preempt a run after its first hour; its wall-time limit is eight hours.
-The Slurm output records the job identifier and the result directory contains
-the resolved configuration. Preserve the Julia `Manifest.toml` with the run
-artifacts to record dependency versions.
+The Slurm output records the job identifier; the result directory also stores
+the resolved configuration and copies of `Project.toml` and `Manifest.toml`
+to record dependency versions.
 
 A CPU checkpoint is saved atomically after warm-up and every outer iteration.
 To resume after preemption, retain the run directory and resolved environment:
@@ -68,7 +68,7 @@ To resume after preemption, retain the run directory and resolved environment:
 ```sh
 export PDL_OUTPUT_DIR=/path/to/the/previous/run
 export PDL_RESUME=true
-sbatch --account="${PACE_ACCOUNT:?Set PACE_ACCOUNT}" examples/acopf/case57.sbatch
+sbatch --qos=embers --account="${PACE_ACCOUNT:?Set PACE_ACCOUNT}" examples/acopf/case57.sbatch
 ```
 
 The configuration must match; completed outer iterations and warm-up are not

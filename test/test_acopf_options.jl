@@ -26,10 +26,11 @@
         _, _, _, expected =
             Lux.Training.single_train_step!(AutoZygote(), obj, P[:, idx], expected)
     end
-    L2OALM.train!(
-        tr,
+    L2OCore.train_proxy!(
+        method,
         pipe,
-        P;
+        tr,
+        L2ODataset(P);
         warmup_epochs = 2,
         outer_iterations = 0,
         batchsize = 4,
