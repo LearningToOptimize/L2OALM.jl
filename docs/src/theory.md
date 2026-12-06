@@ -320,3 +320,121 @@ theorem about PDL. Measure feasibility and optimality gaps with
   - "Analytical dual" PDL for AC-OPF: use ``\mathrm{clip}(\hat\lambda + \rho\,\sigma)``
     inside the primal loss. Its gradient is the one of (B3), so it is available
     as `augmentation = PHRAugmentation()`; see [Design](@ref).
+
+## AC-OPF variant and deviations
+
+The case57 variant is available in `examples/acopf/case57.jl`. Its mapping
+from the earlier PDL implementation to this interface is:
+
+| earlier component | current component |
+|:--|:--|
+| analytical multiplier correction in the primal phase | `ALMMethod(; augmentation = PHRAugmentation())`, (B3) |
+| sigmoid output head | `SigmoidBoundMap()`, composed inside the example's `FixRefBus` |
+| reference-angle layer | example-specific `FixRefBus <: AbstractBoundMap` |
+| penalty-only warm-start | `train!(...; warmup_epochs)` |
+| frozen-dual ablation | `train!(...; use_dual_learning = false)` |
+| equality penalty multiplier | `ALMMethod(; equality_scale)`, (B2)–(B4) |
+| mean-based penalty signal | `train!(...; violation_reduction = mean)` |
+
+These are optional deviations from the paper; the defaults of `ALMMethod`
+and `train!` are unchanged:
+
+  - **Smooth bound map.** `SigmoidBoundMap` uses a logistic sigmoid in place
+    of the paper's Hardsigmoid. The example composes it with a mask that fixes
+    reference-bus angles to zero. The mask is stored on the formulation's
+    device and applied by broadcast, with no device scalar indexing. Its
+    constructor checks that zero is inside each reference variable's bounds.
+    The reference equality remains in the model and has zero residual by
+    construction. Bound rows have zero multipliers through `enforces_bounds`.
+  - **Warm-up.** `warmup_epochs = 0` is the default. A positive count first
+    minimizes ``s f(x) + \frac12\sum_i \rho_i v_i(x)^2`` using zero
+    multipliers, even if the dual proxy predicts nonzero values. Here
+    ``\rho_i = \rho_{\max}`` for inequalities and
+    ``\rho_i = s_{\rm eq}\rho_{\max}`` for equalities. Only the primal
+    model and its optimizer advance. The stored penalty, previous violation,
+    outer iteration count, history, and dual optimizer/model state are
+    unchanged. Warm-up does not apply validation-based rate decay. Each call
+    with a positive count performs another warm-up; pass zero when continuing.
+  - **Frozen dual.** `use_dual_learning = true` keeps Algorithm 1. Setting it
+    to `false` omits the entire dual phase, including target construction,
+    optimizer steps and dual rate decay. The primal phase and violation
+    signal still use the unchanged dual predictions; zero-initialize the dual
+    head for a penalty-only ablation. Each skipped phase records a zero dual
+    loss. Re-enabling the option resumes dual learning from its prior state.
+  - **Counts.** All `*_epochs` keywords count complete passes over the input
+    matrix, including a final short minibatch. The previous case57 scripts
+    counted gradient steps. `steps_to_epochs` in the example converts counts
+    using ``\lceil N/B\rceil`` batches per epoch and rejects a fractional
+    epoch. With 5000 training samples and batch size 200, 2500 gradient steps
+    become 100 epochs; 25000 warm-up steps become 1000 epochs.
+  - **Reduced-space AC-OPF.** The case57 example eliminates active and reactive
+    branch-flow variables by substituting their AC expressions into thermal
+    limits and nodal balances. It uses the earlier variant's voltage-angle
+    box ``[-\pi/2,\pi/2]``. Case57 has 128 variables, 320 inequality rows and
+    115 equality rows. The existing full-space `train.jl` example is retained.
+  - **Equality scaling and reduction.** `equality_scale = 1` and
+    `violation_reduction = maximum` retain the single penalty and eq. (8).
+    The example exposes non-unit equality scaling and a mean of per-instance
+    infinity-norm violations. This mean is over samples, not over constraint
+    rows. KKT fixed-point and stationarity tests cover non-unit scaling for
+    both augmentations. The PHR row-gradient test also covers scaled penalties.
+  - **PHR interpretation.** The gradient of (B3) is the updated multiplier
+    *before* the `max_dual` safeguard. Multiplying a residual by its corrected
+    multiplier and differentiating that product introduces an additional
+    derivative term; the example uses (B3) as specified by this interface.
+    It retains the current smoothed norm dual loss (B5), rather than importing
+    the earlier script's squared regression loss. These distinctions matter
+    when comparing numerical results across implementations.
+  - **Rate selection and evaluation.** The example uses independent training,
+    validation and test load draws with distribution ``1 + 0.1\mathcal N(0,1)``.
+    Validation uses the existing per-epoch phase-loss decay rule. Held-out
+    samples never select rates or penalties. Reported `max_eq` and `max_ineq`
+    are maxima over all rows of their type and every held-out sample;
+    `max_ineq` includes bound rows, whose maximum is also reported separately
+    as `max_bound`. Evaluation is chunked and includes a final partial batch.
+
+### Case57 run options
+
+The full profile (`--reproduce`) selects the analytical configuration and
+recommended training counts from the earlier PR description. The table lists
+all environment overrides; they affect only this example. `--smoke` instead
+uses four training and four test samples, two validation samples, width eight,
+two outer iterations and two gradient steps per phase and warm-up. Smoke mode
+rejects overrides exceeding eight samples, two epochs/iterations or width 16.
+
+| environment option | full default | role |
+|:--|:--|:--|
+| `PDL_TRAIN_SAMPLES`, `PDL_TEST_SAMPLES`, `PDL_VALIDATION_SAMPLES` | `5000`, `5000`, `200` | independent load sample counts |
+| `PDL_BATCH_SIZE` | `200` | training and evaluation chunk size |
+| `PDL_K` | `100` | outer iterations |
+| `PDL_L_PRIMAL`, `PDL_L_DUAL` | `2500`, `2500` | gradient steps per outer phase, converted to epochs |
+| `PDL_WARMUP_STEPS` | `25000` | gradient steps before the outer loop, converted to epochs |
+| `PDL_WIDTH` | `154` | two hidden layers in each proxy |
+| `PDL_RHO_INIT`, `PDL_RHO_MAX` | `10`, `1e4` | initial penalty and safeguard |
+| `PDL_ALPHA`, `PDL_TAU` | `2`, `0.8` | growth factor and violation ratio |
+| `PDL_EQUALITY_SCALE` | `1` | equality-row penalty multiplier |
+| `PDL_MAX_DUAL` | `1e6` | projected multiplier safeguard |
+| `PDL_LR_PRIMAL`, `PDL_LR_DUAL`, `PDL_LR_DECAY` | `1e-4`, `1e-3`, `0.99` | optimizer rates and optional phase-loss decay |
+| `PDL_USE_ANALYTICAL_DUAL` | `true` | PHR when true; paper's PDL augmentation otherwise |
+| `PDL_USE_DUAL_LEARNING` | `true` | run or omit the dual phase |
+| `PDL_MEAN_VIOLATION` | `true` | sample mean when true; maximum otherwise |
+| `L2OALM_CUDA` | `0` | `1` requires CUDA and LuxCUDA and disallows scalar indexing |
+| `PDL_RESUME` | `false` | restore the checkpoint in the same output directory; configuration and dependency versions must match |
+| `PDL_OUTPUT_DIR` | `examples/acopf/outputs/case57` | configuration, training CSV and final metrics; smoke uses `outputs/smoke` |
+| `PACE_ACCOUNT` | required at submission | passed to Slurm through `--account`; never stored in the example |
+
+The previous checked-in single-phase script used different defaults (`K=20`,
+2500 warm-up steps, dual rate `1e-4`, and analytical correction disabled).
+Those values can be selected explicitly through the table above. Neither
+profile is presented as a completed reproduction: case57's 5000-sample
+results will be added after the separate compute run. The historical
+comparison in that PR is `max_eq = 1.165`, `max_ineq = 0.000` for its reported
+analytical configuration; it is not an assertion on the smoke test.
+
+The example saves a CPU checkpoint atomically after warm-up and every outer
+iteration, including both optimizer states, random state, penalty and history.
+After a preemption, resubmit with `PDL_RESUME=true` and the same
+`PDL_OUTPUT_DIR` and configuration. A resumed call skips warm-up and completes
+only the remaining outer iterations. Serialization requires matching Julia
+and package versions; save the run's manifest. A partial outer iteration is
+repeated from the last checkpoint.

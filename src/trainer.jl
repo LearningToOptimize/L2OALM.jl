@@ -73,6 +73,16 @@ proxies. Keywords of the Lux method:
   - `outer_iterations` (`K`), `primal_epochs`, `dual_epochs` (`L`, in epochs),
     `batchsize`, `rng`, `ad` (an ADTypes backend, default `AutoZygote()`),
     `callback(trainer, entry)` after each outer iteration;
+  - `warmup_epochs = 0`: before the outer loop, run this many primal-only
+    epochs with zero multipliers at `method.ρmax`. This optional deviation
+    from Algorithm 1 leaves the dual state, `trainer.ρ`, `v_prev`, iteration
+    count and history unchanged. Epochs are complete passes over `inputs`;
+    each call with a positive value performs another warm-up. Learning-rate
+    decay is not applied during warm-up;
+  - `use_dual_learning = true`: set `false` to skip the dual phase completely
+    (including optimizer and model-state updates). The primal phase still
+    uses the frozen dual proxy's predictions; initialize it at zero for a
+    penalty-only ablation. History records zero dual loss for a skipped phase;
   - `violation_reduction = maximum`: reduction over the per-instance violations
     ([`instance_violations`](@ref)) giving `v_k`; `maximum` is eq. (8), `mean`
     is less sensitive to a few hard instances;

@@ -90,10 +90,11 @@ The interface is meant to host several primal-dual learning variants:
     inside the primal loss gives the gradient of the PHR augmented Lagrangian,
     i.e. `ALMMethod(; augmentation = PHRAugmentation())`. A bounded output
     layer is `SigmoidBoundMap()` (or the paper's `HardSigmoidBoundMap()`). Problem-specific layers (fixing the
-    reference-bus angle), separate equality scaling of `ρ`, a warm-up phase
-    at `ρmax`, and a mean-based violation measure fit as an
-    [`AbstractBoundMap`](@ref), an [`AbstractAugmentation`](@ref) and keywords
-    of [`L2OALM.train!`](@ref) respectively.
+    reference-bus angle) live in the example (`FixRefBus <: AbstractBoundMap`).
+    Equality scaling is `ALMMethod(; equality_scale)`; warm-up at `ρmax`,
+    frozen-dual ablation and the violation reduction are keywords of
+    [`L2OALM.train!`](@ref). The reduced-space case57 script and its separate
+    compute submission are in `examples/acopf/`.
   - **Deep ALM** (Kotary & Fioretto, 2024): a dual-only network with a
     per-instance inner solve; a separate `AbstractPrimalDualMethod` reusing
     `ALMFormulation` and `dual_target`.

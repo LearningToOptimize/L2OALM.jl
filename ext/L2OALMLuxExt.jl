@@ -11,6 +11,7 @@ using L2OALM:
     dual_target,
     instance_violations,
     map_primal,
+    num_rows,
     primal_loss,
     update_penalty
 using Lux: Lux
@@ -67,11 +68,39 @@ function L2OALM.train!(
     violation_reduction = maximum,
     validation::Union{Nothing,AbstractMatrix} = nothing,
     lr_decay::Real = 1,
+    warmup_epochs::Integer = 0,
+    use_dual_learning::Bool = true,
 )
     0 < lr_decay <= 1 || throw(ArgumentError("lr_decay must be in (0, 1]"))
+    warmup_epochs >= 0 || throw(ArgumentError("warmup_epochs must be nonnegative"))
+    outer_iterations >= 0 || throw(ArgumentError("outer_iterations must be nonnegative"))
+    primal_epochs >= 0 || throw(ArgumentError("primal_epochs must be nonnegative"))
+    dual_epochs >= 0 || throw(ArgumentError("dual_epochs must be nonnegative"))
+    batchsize > 0 || throw(ArgumentError("batchsize must be positive"))
+    size(inputs, 2) > 0 || throw(ArgumentError("inputs must contain at least one sample"))
     decaying = validation !== nothing && lr_decay < 1
     T = typeof(tr.ρ)
     N = size(inputs, 2)
+    # Penalty-only warm-up: zero multipliers at ρmax, without touching the
+    # dual state or the outer-loop penalty, iteration count and history.
+    if warmup_epochs > 0
+        ρwarm = T(method.ρmax)
+        warmup_obj = function (model, ps, st, (P, Λ))
+            Z, st_new = model(P, ps, st)
+            X = map_primal(method, form, Z)
+            return primal_loss(method, form, P, X, Λ; ρ = ρwarm), st_new, (;)
+        end
+        pts = tr.primal
+        for _ = 1:warmup_epochs
+            for idx in _batches(rng, N, batchsize)
+                P = inputs[:, idx]
+                Λ = fill!(similar(P, num_rows(form), size(P, 2)), zero(eltype(P)))
+                _, _, _, pts = single_train_step!(ad, warmup_obj, (P, Λ), pts)
+            end
+        end
+        tr.primal = pts
+    end
+
     for _ = 1:outer_iterations
         ρ = tr.ρ
 
@@ -117,40 +146,49 @@ function L2OALM.train!(
         end
         v = isempty(vs) ? zero(T) : T(violation_reduction(vs))
 
-        # 3. Frozen copy λ_k of the dual proxy.
-        frozen = (dual_ts.model, deepcopy(dual_ts.parameters), deepcopy(dual_ts.states))
-
-        # 4. Dual phase: regress onto the targets of eq. (6) with eq. (7).
-        dual_obj = function (model, ps, st, (P, target))
-            Λ, st_new = model(P, ps, st)
-            return dual_loss(method, form, Λ, target), st_new, (;)
-        end
-        dts = dual_ts
         dual_mean = zero(T)
-        best = T(Inf)
-        Tval = if decaying
-            Xv = map_primal(method, form, _apply(pts, validation))
-            dual_target(method, form, validation, Xv, _apply(frozen..., validation); ρ = ρ)
-        else
-            nothing
-        end
-        for epoch = 1:dual_epochs
-            acc, nb = zero(T), 0
-            for idx in _batches(rng, N, batchsize)
-                P = inputs[:, idx]
-                X = map_primal(method, form, _apply(pts, P))
-                target = dual_target(method, form, P, X, _apply(frozen..., P); ρ = ρ)
-                _, ℓ, _, dts = single_train_step!(ad, dual_obj, (P, target), dts)
-                acc += T(ℓ)
-                nb += 1
+        if use_dual_learning
+            # 3. Frozen copy λ_k of the dual proxy.
+            frozen = (dual_ts.model, deepcopy(dual_ts.parameters), deepcopy(dual_ts.states))
+
+            # 4. Dual phase: regress onto the targets of eq. (6) with eq. (7).
+            dual_obj = function (model, ps, st, (P, target))
+                Λ, st_new = model(P, ps, st)
+                return dual_loss(method, form, Λ, target), st_new, (;)
             end
-            epoch == dual_epochs && (dual_mean = acc / max(nb, 1))
-            if decaying
-                val = T(dual_loss(method, form, _apply(dts, validation), Tval))
-                best = _maybe_decay!(tr, :dual, dts, val, best, lr_decay)
+            dts = dual_ts
+            best = T(Inf)
+            Tval = if decaying
+                Xv = map_primal(method, form, _apply(pts, validation))
+                dual_target(
+                    method,
+                    form,
+                    validation,
+                    Xv,
+                    _apply(frozen..., validation);
+                    ρ = ρ,
+                )
+            else
+                nothing
             end
+            for epoch = 1:dual_epochs
+                acc, nb = zero(T), 0
+                for idx in _batches(rng, N, batchsize)
+                    P = inputs[:, idx]
+                    X = map_primal(method, form, _apply(pts, P))
+                    target = dual_target(method, form, P, X, _apply(frozen..., P); ρ = ρ)
+                    _, ℓ, _, dts = single_train_step!(ad, dual_obj, (P, target), dts)
+                    acc += T(ℓ)
+                    nb += 1
+                end
+                epoch == dual_epochs && (dual_mean = acc / max(nb, 1))
+                if decaying
+                    val = T(dual_loss(method, form, _apply(dts, validation), Tval))
+                    best = _maybe_decay!(tr, :dual, dts, val, best, lr_decay)
+                end
+            end
+            tr.dual = dts
         end
-        tr.dual = dts
 
         # 5. Penalty rule of eq. (9).
         tr.iteration += 1
