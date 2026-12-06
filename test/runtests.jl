@@ -30,6 +30,10 @@ include("problems.jl")
     @testset "extras: penalties per row, reports, schedules" begin
         include("test_extras.jl")
     end
+    @testset "AC-OPF training options" begin
+        include("test_acopf_options.jl")
+        include("test_acopf_model.jl")
+    end
     @testset "code quality" begin
         include("test_quality.jl")
     end

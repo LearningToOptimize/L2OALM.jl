@@ -28,3 +28,6 @@ LocalPreferences.toml
 JuliaLocalPreferences.toml
 docs/src/examples/*.md
 test_env/
+
+examples/acopf/outputs/
+slurm-*.out

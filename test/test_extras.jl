@@ -118,3 +118,22 @@ end
     leaf = _first_leaf(tr.primal.optimizer_state)
     np > 0 && @test leaf.rule.eta ≈ tr.options[:primal_eta]
 end
+
+@testset "scaled PHR row gradient and unit-scale defaults" begin
+    rng = Random.Xoshiro(91)
+    plain = qp_pipe(; augmentation = PHRAugmentation())
+    unit = qp_pipe(; augmentation = PHRAugmentation(), equality_scale = 1.0)
+    scaled = qp_pipe(; augmentation = PHRAugmentation(), equality_scale = 3.0)
+    form = ALMFormulation(scaled)
+    X = randn(rng, 3, 4)
+    Λ = project_multipliers(scaled.method, form, randn(rng, 9, 4))
+    @test primal_loss(plain, P_TEST, X, Λ; ρ = 2.0) ==
+          primal_loss(unit, P_TEST, X, Λ; ρ = 2.0)
+    @test dual_target(plain, P_TEST, X, Λ; ρ = 2.0) ==
+          dual_target(unit, P_TEST, X, Λ; ρ = 2.0)
+    C = L2OCore.constraint_values(form.evaluator, X, P_TEST)
+    R = row_penalty(scaled.method, form, 2.0)
+    gradient =
+        Zygote.gradient(c -> sum(augmentation_term(PHRAugmentation(), form, c, Λ, R)), C)[1]
+    @test gradient ≈ dual_target(scaled, P_TEST, X, Λ; ρ = 2.0)
+end

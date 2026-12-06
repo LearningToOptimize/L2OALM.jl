@@ -46,6 +46,8 @@ jobs:
         run: julia --color=yes .github/ci/setup_test_env.jl test_env
       - name: Run tests
         run: julia --color=yes --project=test_env --code-coverage=user --check-bounds=yes test/runtests.jl
+      - name: Small case57 smoke run
+        run: julia --color=yes --project=test_env examples/acopf/case57.jl --smoke
       - uses: julia-actions/julia-processcoverage@v1
         with:
           directories: src,ext
