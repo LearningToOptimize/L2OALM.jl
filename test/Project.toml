@@ -16,13 +16,16 @@ Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 Zygote = "e88e6eb3-aa80-5325-afca-941959d7151f"
 
-[sources]
-BatchNLPKernels = {url = "https://github.com/LearningToOptimize/BatchNLPKernels.jl", rev = "main"}
-L2OALM = {path = ".."}
+[sources.BatchNLPKernels]
+rev = "main"
+url = "https://github.com/LearningToOptimize/BatchNLPKernels.jl"
+
+[sources.L2OALM]
+path = ".."
 
 [compat]
 Aqua = "0.8"
-ExaModels = "0.9"
+ExaModels = "0.9, 0.15"
 ExplicitImports = "1"
 FiniteDifferences = "0.12"
 Ipopt = "1"
