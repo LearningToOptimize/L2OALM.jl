@@ -161,4 +161,6 @@ function case57_main(args = ARGS)
     return run_case57(config, KernelAbstractions.CPU(), cpu_device(); output_dir, resume)
 end
 
-abspath(PROGRAM_FILE) == @__FILE__ && case57_main()
+if abspath(PROGRAM_FILE) == abspath(@__FILE__)
+    case57_main()
+end
