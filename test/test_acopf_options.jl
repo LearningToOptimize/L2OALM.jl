@@ -52,6 +52,7 @@ end
     P = randn(rng, 2, 5) # include a short last minibatch
     tr = lux_trainer(rng, 2, 3, 9, 1.0; width = 4)
     primal_before, dual_before = deepcopy(tr.primal), tr.dual
+    dual_parameters = deepcopy(tr.dual.parameters)
     prediction = copy(L2OCore.predict_batch(tr, P)[4:end, :])
     L2OALM.train!(
         tr,
@@ -68,6 +69,7 @@ end
         rng = Random.Xoshiro(84),
     )
     @test tr.dual === dual_before
+    @test tr.dual.parameters == dual_parameters
     @test L2OCore.predict_batch(tr, P)[4:end, :] == prediction
     @test tr.primal.parameters != primal_before.parameters
     @test all(h.dual_loss == 0 for h in tr.history)
@@ -75,7 +77,7 @@ end
     # Re-enabling learning on the same trainer resumes the dual optimizer.
     L2OALM.train!(tr, pipe, P; batchsize = 2, rng = Random.Xoshiro(85))
     @test tr.dual.step > dual_before.step
-    @test tr.dual.parameters != dual_before.parameters
+    @test tr.dual.parameters != dual_parameters
 end
 
 @testset "new training defaults preserve Algorithm 1 exactly" begin

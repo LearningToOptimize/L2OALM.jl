@@ -11,8 +11,10 @@ include(joinpath(@__DIR__, "../examples/acopf/power.jl"))
     nr = length(data.branch)
     @test reduced.meta.nvar == 2nb + 2ng
     @test reduced.meta.ncon == 4nr + length(refs) + 2nb
-    @test count(==(1), ALMFormulation(BatchModel(reduced, 2)).equality) ==
-          length(refs) + 2nb
+    @test count(
+        ==(1),
+        ALMFormulation(BatchModel(reduced, 2)).equality[1:reduced.meta.ncon],
+    ) == length(refs) + 2nb
     rng = Random.Xoshiro(90)
     X = randn(rng, reduced.meta.nvar, 2) ./ 20
     X[nb+1:2nb, :] .+= 1
